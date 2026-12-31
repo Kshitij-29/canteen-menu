@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Canteen: order food</title>
+<style>
+:root{--bg:#eef2ee;--ink:#16261f;--card:#fff;--accent:#1f6b4a;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101a15;--ink:#e7efe9;--card:#182620;--accent:#7fd1a8;--on:#0d1a14;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101a15;--ink:#e7efe9;--card:#182620;--accent:#7fd1a8;--on:#0d1a14;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1{font-family:Georgia,serif;margin:.5rem 0}
+h2{font-size:1.1rem;margin:1.5rem 0 .5rem}
+.item{display:flex;align-items:center;gap:.5rem;background:var(--card);padding:.75rem;border-radius:8px;margin-bottom:.4rem}
+.item span{flex:1}
+button{width:2.5rem;height:2.5rem;border:0;border-radius:6px;background:var(--accent);color:var(--on);font-size:1.3rem;cursor:pointer}
+output{min-width:1.5rem;text-align:center}
+input{width:100%;padding:.7rem;font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--accent);border-radius:6px}
+#send{display:block;text-align:center;margin:1rem 0;padding:.9rem;border-radius:8px;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none}
+#send[aria-disabled=true]{opacity:.45}
+#msg{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title"></h1>
+<div id="menu"></div>
+<h2><label for="table">Table number</label></h2>
+<input id="table" inputmode="numeric">
+<h2><label for="pay">Payment</label></h2>
+<select id="pay" style="width:100%;padding:.7rem;font:inherit"><option>Pay at counter</option><option>UPI</option></select>
+<p id="upibox" hidden></p>
+<a id="send" target="_blank" rel="noopener"></a>
+<p id="msg" aria-live="polite"></p>
+</main>
+<script>
+// Edit these three
+const NAME='Canteen';
+const PHONE=''; // WhatsApp number with country code, digits only, e.g. 91XXXXXXXXXX
+const MENU={
+'Beverages':[['Tea',10],['Coffee',15],['Green tea',15],['Black tea',10],['Lemon water',20],['Cold coffee',50]],
+'Quick bites':[['Vada pav',20],['Samosa',20],['Kachori',20],['Dhokla',30],['Misal pav',40],['Poha',20],['Upma',20],['Matki usal',30]],
+'South Indian':[['Idli sambar (2 pcs)',30],['Medu vada sambar (2 pcs)',40],['Idli vada combo',35],['Masala dosa',40],['Uttapam',40]],
+'Sandwich and pizza':[['Veg sandwich',35],['Grilled sandwich',40],['Cheese sandwich',50],['Corn cheese sandwich',50],['Corn cheese pizza',60],['Paneer pizza',70]],
+'Chinese':[['Veg Maggi',40],['Masala Maggi',45],['Cheese Maggi',50],['Veg noodles',40],['Schezwan noodles',50]],
+'Momos':[['Veg momos',40],['Fried momos',50]],
+'Meals':[['Dal khichdi',40],['Poori bhaji',40],['Meal thali',60],['Special thali',90],['Mini thali',35],['Masala rice',40],['Veg pulao',40]]};
+
+const UPI_ID=''; // canteen UPI ID, e.g. name@bank
+const $=id=>document.getElementById(id), cart={}, price={};
+$('title').textContent=NAME;
+for(const[group,items] of Object.entries(MENU)){
+  const h=document.createElement('h2');h.textContent=group;$('menu').append(h);
+  for(const[n,p] of items){
+    price[n]=p;
+    const d=document.createElement('div');d.className='item';
+    const s=document.createElement('span');s.textContent=n+', ₹'+p;
+    const o=document.createElement('output');o.textContent=0;
+    const btn=(t,step,label)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',label+' '+n);b.onclick=()=>{cart[n]=Math.max(0,(cart[n]||0)+step);o.textContent=cart[n];update()};return b};
+    d.append(s,btn('−',-1,'Remove'),o,btn('+',1,'Add'));$('menu').append(d);
+  }
+}
+let order='';
+function update(){
+  const lines=Object.entries(cart).filter(e=>e[1]),total=lines.reduce((t,[n,q])=>t+q*price[n],0),table=$('table').value.trim();
+  order=NAME+' order, table '+table+'\n'+lines.map(([n,q])=>q+' × '+n).join('\n')+'\nTotal: ₹'+total+'\nPayment: '+$('pay').value;
+  const box=$('upibox');box.hidden=$('pay').value!=='UPI';box.textContent='';
+  if(!UPI_ID)box.textContent='UPI isn’t set up yet. Please pay at the counter.';
+  else if(total){const a=document.createElement('a');a.href='upi://pay?pa='+encodeURIComponent(UPI_ID)+'&pn='+encodeURIComponent(NAME)+'&am='+total+'&cu=INR';a.textContent='Pay ₹'+total+' in your UPI app';a.style.color='var(--accent)';box.append(a,'. If it doesn’t open, pay to '+UPI_ID+'. Show the payment screen at the counter.')}
+  const ready=total&&table;
+  $('send').textContent=total?'Send order, ₹'+total:'Add dishes to order';
+  $('send').setAttribute('aria-disabled',!ready);
+  if(ready&&PHONE)$('send').href='https://wa.me/'+PHONE+'?text='+encodeURIComponent(order);else $('send').removeAttribute('href');
+  $('msg').textContent=total&&!table?'Enter your table number to send.':'';
+}
+$('send').onclick=()=>{
+  if($('send').getAttribute('aria-disabled')==='true')return;
+  $('msg').textContent=PHONE?'Press send in WhatsApp to place your order.':'Show this to the staff:\n\n'+order;
+};
+$('table').oninput=update;$('pay').onchange=update;update();
+</script>
+</body>
+</html>
